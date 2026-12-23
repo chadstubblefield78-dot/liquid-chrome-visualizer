@@ -1,0 +1,1166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Liquid Chrome Visualizer</title>
+<style>
+  :root{
+    --teal:#367588;            /* Chad's teal, RGB 54 117 136 */
+    --teal-bright:#4fb3c9;
+    --ink:#eef6f7;
+    --dim:#b9d6db;
+    --border:rgba(185,214,219,.28);
+    --danger:#e0655a;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{height:100%}
+  body{
+    margin:0;background:#000;color:var(--ink);overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  #stage{position:fixed;inset:0;background:#000}
+  #gl{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+  .chrome-ui{transition:opacity .45s ease}
+  body.controls-hidden .chrome-ui{opacity:0;pointer-events:none}
+  body.controls-hidden #gl{cursor:none}
+
+  /* ---------- top bar ---------- */
+  #topbar{
+    position:absolute;inset:0 0 auto 0;pointer-events:none;
+    padding:max(env(safe-area-inset-top,0px),14px) 20px 44px;
+    background:linear-gradient(to bottom,rgba(0,0,0,.85),transparent);
+  }
+  #topbar .row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+  h1{
+    margin:0;font-size:clamp(26px,4vw,40px);line-height:1.05;letter-spacing:-.02em;font-weight:800;
+    background:linear-gradient(to bottom,#fff 20%,#c7d6da 55%,var(--teal));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  #tagline{margin:4px 0 0;color:var(--dim);font-size:clamp(14px,2vw,17px)}
+  #error{
+    pointer-events:auto;display:none;max-width:640px;margin-top:12px;
+    align-items:flex-start;gap:8px;border:1px solid var(--danger);border-radius:12px;
+    background:rgba(42,18,16,.92);padding:12px 14px;font-size:15px;line-height:1.45;
+  }
+  #error.show{display:flex}
+  #error p{margin:0;flex:1;min-width:0}
+
+  /* ---------- control deck ---------- */
+  #deck{
+    position:absolute;inset:auto 0 0 0;
+    padding:56px 16px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px),14px);
+    background:linear-gradient(to top,rgba(0,0,0,.94) 55%,rgba(0,0,0,.7) 78%,transparent);
+  }
+  #deckInner{max-width:1120px;margin:0 auto;max-height:58vh;overflow-y:auto;scrollbar-width:thin}
+  #status{
+    display:inline-block;max-width:100%;margin:0 0 14px;padding:8px 12px;border-radius:10px;
+    background:rgba(0,0,0,.65);color:var(--dim);font-size:15px;line-height:1.4;
+  }
+  .btnrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+  button,.filebtn{
+    min-height:52px;padding:10px 20px;border-radius:12px;cursor:pointer;
+    border:1px solid var(--border);background:rgba(0,0,0,.55);color:var(--ink);
+    font:inherit;font-size:17px;font-weight:700;line-height:1.15;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  button:hover,.filebtn:hover{border-color:var(--teal-bright)}
+  button:active,.filebtn:active{background:rgba(54,117,136,.35)}
+  button[aria-pressed="true"].src{background:var(--teal);border-color:var(--teal);color:#fff}
+  .filebtn[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:#fff}
+  .filebtn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .filebtn:focus-within{outline:3px solid var(--teal-bright);outline-offset:2px}
+  .pill{border-radius:999px;min-height:48px;padding:8px 18px;font-size:16px}
+  .pill[aria-pressed="true"].shape{
+    background:linear-gradient(to bottom,#e8f1f2,#7d99a1);border-color:transparent;color:#000;
+  }
+  .pill.toggle[aria-pressed="true"]{border-color:var(--teal-bright);color:var(--teal-bright)}
+  .pill.toggle[aria-pressed="false"]{color:var(--dim)}
+  .accent{border-color:var(--teal-bright);color:var(--teal-bright)}
+  .ghost{color:var(--dim)}
+  button:focus-visible,summary:focus-visible,input[type=range]:focus-visible{
+    outline:3px solid var(--teal-bright);outline-offset:2px;
+  }
+  #dismissError{min-height:40px;min-width:40px;padding:4px 10px;border:none;background:transparent;font-size:20px;color:#fff}
+
+  label.sens{display:flex;align-items:center;gap:12px;font-size:16px;color:var(--dim);min-height:52px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:min(220px,42vw);height:52px;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,var(--teal),var(--teal-bright))}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:30px;height:30px;margin-top:-11px;border-radius:50%;
+    background:#e8f1f2;border:3px solid var(--teal);box-shadow:0 0 12px rgba(79,179,201,.65);
+  }
+  input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(to right,var(--teal),var(--teal-bright))}
+  input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#e8f1f2;border:3px solid var(--teal)}
+
+  .meters{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding-right:6px}
+  .meter{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--dim)}
+  .meter .track{display:block;width:64px;height:7px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+  .meter .fill{display:block;height:100%;width:0%;border-radius:4px;background:linear-gradient(to right,var(--teal),var(--teal-bright))}
+  #beatDot{display:block;width:13px;height:13px;border-radius:50%;background:var(--teal-bright);opacity:.15;box-shadow:0 0 10px rgba(79,179,201,.8)}
+  .spacer{flex:1}
+
+  details{margin-top:14px;color:var(--dim);font-size:15px;line-height:1.55}
+  summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:var(--ink);font-size:16px}
+  details ul{margin:6px 0 4px;padding-left:22px}
+  details li{margin:6px 0}
+  details strong{color:var(--ink)}
+  kbd{
+    font:inherit;font-size:13px;padding:1px 7px;border:1px solid var(--border);
+    border-bottom-width:2px;border-radius:6px;background:rgba(255,255,255,.06);color:var(--ink);
+  }
+
+  #showBtn{
+    position:absolute;right:16px;
+    bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px),16px);
+    border-radius:999px;min-height:52px;opacity:.85;color:var(--dim);
+  }
+  #showBtn:focus-visible{opacity:1}
+
+  #glFail{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    padding:24px;text-align:center;font-size:16px;line-height:1.5;
+  }
+  #glFail.show{display:flex}
+  #glFail p{max-width:460px;margin:0}
+
+  #dropHint{
+    position:absolute;inset:18px;display:none;align-items:center;justify-content:center;
+    border:3px dashed var(--teal-bright);border-radius:20px;background:rgba(0,0,0,.55);
+    font-size:clamp(20px,3.4vw,30px);font-weight:800;color:#fff;pointer-events:none;text-align:center;padding:20px;
+  }
+  #dropHint.show{display:flex}
+
+  @media (max-width:640px){
+    button,.filebtn{font-size:16px;padding:10px 16px}
+    #deck{padding-left:12px;padding-right:12px}
+    .meter .track{width:48px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .chrome-ui,#showBtn{transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" role="img"
+    aria-label="Liquid chrome blob wrapped in teal and silver particles, moving with the music. Tap to show or hide controls."></canvas>
+
+  <div id="glFail"><p>This view couldn't start WebGL, so the chrome can't render here. Try it in Chrome — the visualizer needs WebGL for the liquid metal.</p></div>
+  <div id="dropHint">Drop the audio file — she'll dance to it</div>
+
+  <header id="topbar" class="chrome-ui">
+    <div class="row">
+      <div>
+        <h1>Liquid Chrome</h1>
+        <p id="tagline">Deep black, your teal, molten metal.</p>
+      </div>
+    </div>
+    <div id="error" role="alert">
+      <p id="errorText"></p>
+      <button id="dismissError" type="button" aria-label="Dismiss message">×</button>
+    </div>
+  </header>
+
+  <div id="deck" class="chrome-ui">
+    <div id="deckInner">
+      <p id="status" role="status">Demo motion — pick Microphone for your speakers, or Tab audio for music in this browser.</p>
+
+      <div class="btnrow" role="group" aria-label="Audio source">
+        <button type="button" class="src" id="btnDemo" aria-pressed="true">Demo</button>
+        <button type="button" class="src" id="btnMic" aria-pressed="false">Microphone</button>
+        <button type="button" class="src" id="btnTab" aria-pressed="false">Tab audio</button>
+        <button type="button" class="src" id="btnFile" aria-pressed="false">Audio file</button>
+        <input type="file" id="fileInput" accept="audio/*" hidden aria-hidden="true" tabindex="-1" />
+        <button type="button" class="accent" id="btnFileToggle" hidden>Pause file</button>
+      </div>
+
+      <div class="btnrow" role="group" aria-label="Particle shape">
+        <button type="button" class="pill shape" data-shape="0" aria-pressed="true">Orb</button>
+        <button type="button" class="pill shape" data-shape="1" aria-pressed="false">Ring</button>
+        <button type="button" class="pill shape" data-shape="2" aria-pressed="false">Wave</button>
+        <button type="button" class="pill shape" data-shape="3" aria-pressed="false">Helix</button>
+        <button type="button" class="pill toggle" id="btnMorph" aria-pressed="true">Auto-morph on</button>
+      </div>
+
+      <div class="btnrow">
+        <label class="sens">Sensitivity
+          <input type="range" id="sensitivity" min="0.4" max="1.6" step="0.05" value="1"
+                 aria-label="Visualizer sensitivity — how hard the chrome dances" />
+        </label>
+        <div class="meters" aria-hidden="true">
+          <span class="meter">Bass<span class="track"><span class="fill" id="mBass"></span></span></span>
+          <span class="meter">Mid<span class="track"><span class="fill" id="mMid"></span></span></span>
+          <span class="meter">High<span class="track"><span class="fill" id="mHigh"></span></span></span>
+          <span class="meter">Beat<span id="beatDot"></span></span>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="accent" id="btnFullscreen">Fullscreen</button>
+        <button type="button" class="ghost" id="btnHide">Hide controls</button>
+      </div>
+
+      <details id="help">
+        <summary>How to feed it your music</summary>
+        <ul>
+          <li><strong>Speakers (Pandora/Spotify on your Google Homes):</strong> tap Microphone and allow it — it hears the room, so keep the device near a speaker. It also hears talking and Kuki; that's the trade. Nothing is recorded or sent anywhere.</li>
+          <li><strong>Music in this browser (Spotify web, YouTube):</strong> tap Tab audio, pick the tab playing music in Chrome's picker, and tick “Share tab audio”. Cleanest signal, no room noise. On a TV there's no tab to share — use Microphone (if the TV has one), an audio file, or Demo.</li>
+          <li><strong>Audio file:</strong> pick one, or drag &amp; drop it anywhere on the page. It plays through the visualizer and loops.</li>
+          <li id="policyLine"><strong>Permissions:</strong> this page can't grant mic or tab access itself — the view embedding it decides whether the browser may even ask.</li>
+          <li><strong>Sensitivity:</strong> levels auto-adjust to whatever's playing, loud file or quiet room. The slider sets how hard the chrome dances around that level — the starting spot is the sweet spot, left is calmer, right is wilder. The Beat dot flashes on each bass hit it catches.</li>
+          <li><strong>Remote / keyboard:</strong> arrow keys move between controls, <kbd>Enter</kbd> picks, <kbd>F</kbd> fullscreen, <kbd>H</kbd> hide/show controls, <kbd>1</kbd>–<kbd>4</kbd> shapes, <kbd>Esc</kbd> brings controls back. In fullscreen the controls fade on their own — any tap, key, or pointer move wakes them.</li>
+          <li>Move your pointer to tilt the chrome. Shapes morph on their own every ~14 seconds unless you turn Auto-morph off.</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <button type="button" id="showBtn" hidden>Show controls</button>
+</div>
+
+<script>
+"use strict";
+/* Liquid Chrome — standalone fullscreen visualizer.
+   Same engine as the Music Board version (fixed 2026-12-21): a raymarched
+   liquid-chrome blob in deep black + teal #367588, wrapped in an additive
+   particle shell morphing orb / ring / wave / helix.
+   Audio: Demo / Microphone / Tab audio / Audio file. Capture is analysed
+   only — mic/tab audio is never routed to the speakers, so no feedback.
+   Levels are auto-gained against each band's rolling average and beats are
+   relative bass onsets, so hot-mastered tracks pulse instead of pinning
+   at max; sensitivity scales dance contrast, not loudness. */
+
+var SHAPES = ["Orb", "Ring", "Wave", "Helix"];
+
+/* ------------------------------ shaders ------------------------------ */
+
+var QUAD_VERT = [
+  "attribute vec2 aPos;",
+  "varying vec2 vUv;",
+  "void main() {",
+  "  vUv = aPos * 0.5 + 0.5;",
+  "  gl_Position = vec4(aPos, 0.0, 1.0);",
+  "}"
+].join("\n");
+
+var CHROME_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uBass;
+uniform float uMid;
+uniform float uHigh;
+uniform float uLevel;
+uniform float uBeat;
+uniform vec2 uPointer;
+
+float hash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.17, 0.13));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float noise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x),
+        mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+        mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
+    f.z);
+}
+float fbm(vec3 p) {
+  float v = 0.0;
+  float a = 0.55;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.03 + vec3(11.3);
+    a *= 0.5;
+  }
+  return v;
+}
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+mat2 rot(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+float map(vec3 p) {
+  float t = uTime;
+  p.xy *= rot(uPointer.x * 0.35 + sin(t * 0.11) * 0.12);
+  p.yz *= rot(uPointer.y * 0.3);
+  vec3 q = p;
+  q.xz *= rot(t * 0.16);
+  float warp = fbm(q * 1.7 + vec3(0.0, t * 0.22, t * 0.13));
+  float radius = 0.74 + uBass * 0.30 + uBeat * 0.09
+    + (warp - 0.5) * (0.34 + uMid * 0.42);
+  float d = length(p) - radius;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float a = t * (0.35 + fi * 0.13) + fi * 2.094;
+    float orbit = 1.02 + sin(t * 0.5 + fi * 1.7) * 0.22 - uBass * 0.18;
+    vec3 c = vec3(cos(a) * orbit, sin(a * 1.3 + fi) * 0.55, sin(a) * orbit * 0.7);
+    float r = 0.20 + 0.10 * sin(t * 0.8 + fi * 2.1) + uMid * 0.10;
+    d = smin(d, length(p - c) - r, 0.42);
+  }
+  return d;
+}
+
+vec3 calcNormal(vec3 p) {
+  vec2 e = vec2(0.0016, 0.0);
+  return normalize(vec3(
+    map(p + e.xyy) - map(p - e.xyy),
+    map(p + e.yxy) - map(p - e.yxy),
+    map(p + e.yyx) - map(p - e.yyx)
+  ));
+}
+
+vec3 envColor(vec3 r) {
+  float y = r.y;
+  vec3 col = vec3(0.0);
+  col += vec3(0.85, 0.92, 0.96) * smoothstep(0.55, 0.95, y) * 1.15;
+  col += vec3(1.0) * pow(max(0.0, 1.0 - abs(y - 0.08) * 5.5), 3.0) * 1.6;
+  col += vec3(0.02, 0.05, 0.06) * smoothstep(0.0, -0.7, y);
+  vec3 teal = vec3(0.212, 0.459, 0.533);
+  col += teal * pow(max(0.0, 1.0 - abs(y + 0.42) * 3.2), 2.0) * 1.5;
+  col += teal * 1.4 * pow(max(0.0, dot(r, normalize(vec3(-0.7, 0.25, 0.4)))), 6.0);
+  col += vec3(1.0) * pow(max(0.0, dot(r, normalize(vec3(0.55, 0.75, 0.35)))), 24.0) * 2.2;
+  return col;
+}
+
+void main() {
+  vec2 uv = (vUv * 2.0 - 1.0);
+  uv.x *= uRes.x / uRes.y;
+  float fit = min(uRes.x, uRes.y) / max(uRes.x, uRes.y);
+  uv *= mix(1.0, 1.72, 1.0 - fit);
+  uv.y -= (1.0 - fit) * 0.42;
+
+  vec3 teal = vec3(0.212, 0.459, 0.533);
+  float halo = exp(-length(uv) * (1.9 - uBass * 0.55));
+  vec3 col = teal * halo * (0.16 + uLevel * 0.5 + uBeat * 0.18);
+  float ring = smoothstep(0.012, 0.0, abs(fract(length(uv) * 3.0 - uTime * 0.05) - 0.5) - 0.47);
+  col += teal * ring * 0.05 * (0.4 + uBass);
+
+  vec3 ro = vec3(0.0, 0.0, 3.35);
+  vec3 rd = normalize(vec3(uv, -1.55));
+  float dist = 0.0;
+  float hit = -1.0;
+  for (int i = 0; i < 42; i++) {
+    vec3 p = ro + rd * dist;
+    float d = map(p);
+    if (d < 0.0012) { hit = dist; break; }
+    dist += d * 0.82;
+    if (dist > 7.0) break;
+  }
+
+  if (hit > 0.0) {
+    vec3 p = ro + rd * hit;
+    vec3 n = calcNormal(p);
+    vec3 view = normalize(ro - p);
+    vec3 refl = reflect(-view, n);
+    vec3 chrome = envColor(refl);
+    float fres = pow(1.0 - max(dot(n, view), 0.0), 2.4);
+    chrome += teal * fres * (1.1 + uHigh * 1.6);
+    chrome += vec3(0.31, 0.70, 0.79) * pow(fres, 3.0) * 0.9;
+    float spark = pow(noise(p * 14.0 + uTime * 1.5), 14.0) * uHigh * 2.4;
+    chrome += vec3(spark);
+    col = chrome;
+  }
+
+  col *= 1.0 - 0.55 * pow(length(vUv - 0.5) * 1.35, 2.4);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+var PARTICLE_VERT = `
+attribute vec4 aSeed;
+uniform float uTime;
+uniform float uAspect;
+uniform float uPixelRatio;
+uniform float uBass;
+uniform float uMid;
+uniform float uHigh;
+uniform float uBeat;
+uniform float uShapeA;
+uniform float uShapeB;
+uniform float uMorph;
+uniform vec2 uPointer;
+varying vec3 vColor;
+varying float vAlpha;
+
+vec3 shapePos(float shape, vec4 s) {
+  if (shape < 0.5) {
+    float theta = s.x * 6.28318;
+    float phi = acos(clamp(s.y * 2.0 - 1.0, -1.0, 1.0));
+    float r = 1.28 + (s.w - 0.5) * 0.16;
+    return vec3(r * sin(phi) * cos(theta), r * cos(phi), r * sin(phi) * sin(theta));
+  } else if (shape < 1.5) {
+    float a = s.x * 6.28318;
+    float b = s.y * 6.28318;
+    float R = 1.34;
+    float r = 0.30 + (s.w - 0.5) * 0.1;
+    return vec3((R + r * cos(b)) * cos(a), r * sin(b), (R + r * cos(b)) * sin(a));
+  } else if (shape < 2.5) {
+    float x = (s.x * 2.0 - 1.0) * 1.95;
+    float y = (s.y * 2.0 - 1.0) * 1.05;
+    float z = sin(x * 2.4 + uTime * 0.7) * cos(y * 2.8) * 0.35;
+    return vec3(x, y, z);
+  }
+  float a = s.x * 6.28318 * 3.0 + step(0.5, s.y) * 3.14159;
+  float y = (s.x * 2.0 - 1.0) * 1.35;
+  float r = 0.85 + sin(s.x * 12.56) * 0.12;
+  return vec3(cos(a) * r, y, sin(a) * r);
+}
+
+mat2 rot2(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+void main() {
+  vec3 pa = shapePos(uShapeA, aSeed);
+  vec3 pb = shapePos(uShapeB, aSeed);
+  float m = smoothstep(0.0, 1.0, uMorph);
+  vec3 pos = mix(pa, pb, m);
+  float swirl = sin(m * 3.14159);
+  pos.xz *= rot2(swirl * 1.4 * (aSeed.z - 0.5));
+  pos *= 1.0 + swirl * 0.22;
+
+  float band = aSeed.z < 0.4 ? uBass : (aSeed.z < 0.75 ? uMid : uHigh);
+  vec3 dir = normalize(pos + vec3(0.0, 0.0, 0.35));
+  float idle = sin(uTime * (0.7 + aSeed.w) + aSeed.x * 40.0) * 0.035;
+  pos += dir * (band * 0.62 + uBeat * 0.2 + idle);
+  pos.y += sin(uTime * 0.9 + aSeed.y * 30.0) * uHigh * 0.06;
+
+  pos.xz *= rot2(uTime * 0.14 + uPointer.x * 0.5);
+  pos.yz *= rot2(0.32 + uPointer.y * 0.4 + sin(uTime * 0.09) * 0.1);
+
+  float camZ = 3.6;
+  float depth = camZ - pos.z;
+  vec2 clip = pos.xy / (depth * 0.62);
+  clip.x /= max(uAspect, 0.82);
+  clip *= clamp(uAspect, 0.74, 1.0);
+  clip.y += clamp(1.0 - uAspect, 0.0, 0.6) * 0.38;
+  gl_Position = vec4(clip, 0.0, 1.0);
+
+  float size = (1.1 + aSeed.w * 2.1 + band * 3.0 + uBeat * 1.0) * uPixelRatio;
+  gl_PointSize = clamp(size * (2.6 / depth), 1.0, 15.0 * uPixelRatio);
+
+  vec3 teal = vec3(0.212, 0.459, 0.533);
+  vec3 brightTeal = vec3(0.31, 0.70, 0.79);
+  vec3 chrome = vec3(0.88, 0.94, 0.97);
+  vec3 base = mix(teal, brightTeal, aSeed.y);
+  base = mix(base, chrome, smoothstep(0.72, 0.98, aSeed.w) * 0.85);
+  vColor = base * (0.55 + band * 1.5 + uBeat * 0.35);
+  vAlpha = 0.5 + band * 0.5;
+}
+`;
+
+var PARTICLE_FRAG = `
+precision mediump float;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  vec2 c = abs(gl_PointCoord - 0.5) * 2.0;
+  float d = max(c.x, c.y);
+  float a = smoothstep(1.0, 0.05, d);
+  a *= a;
+  gl_FragColor = vec4(vColor * a * vAlpha, a * vAlpha);
+}
+`;
+
+/* ------------------------------ DOM ------------------------------ */
+
+function $(id){ return document.getElementById(id); }
+var canvas = $("gl"), statusEl = $("status"), errorEl = $("error"), errorText = $("errorText");
+var btnDemo = $("btnDemo"), btnMic = $("btnMic"), btnTab = $("btnTab");
+var btnFile = $("btnFile"), fileInput = $("fileInput"), btnFileToggle = $("btnFileToggle");
+var btnMorph = $("btnMorph"), btnFullscreen = $("btnFullscreen"), btnHide = $("btnHide");
+var showBtn = $("showBtn"), sensInput = $("sensitivity");
+var shapeBtns = Array.prototype.slice.call(document.querySelectorAll(".shape"));
+var meterEls = [$("mBass"), $("mMid"), $("mHigh")], beatDot = $("beatDot");
+
+var source = "demo";           // demo | mic | tab | file
+var shape = 0, autoMorph = true, sensitivity = 1.0;
+var filePlaying = false;
+var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Whether the frame embedding this page delegates a capture feature.
+   "blocked" = the host view refuses at frame level; nothing in here can
+   override that, so we say so plainly instead of a generic refusal. */
+function framePolicy(feature){
+  try{
+    var policy = document.permissionsPolicy || document.featurePolicy;
+    if(!policy) return "unknown";
+    return policy.allowsFeature(feature) ? "allowed" : "blocked";
+  }catch(e){ return "unknown"; }
+}
+var micPolicy = framePolicy("microphone");
+var tabPolicy = framePolicy("display-capture");
+(function(){
+  function say(p, what){
+    return p === "blocked" ? what + " is blocked by the frame"
+      : p === "allowed" ? what + " is allowed by the frame (the browser will still ask you)"
+      : what + " couldn't be checked";
+  }
+  $("policyLine").innerHTML =
+    "<strong>Permissions:</strong> this page can't grant mic or tab access itself — the view " +
+    "embedding it decides whether the browser may even ask. Checked just now in this view: " +
+    say(micPolicy, "microphone") + "; " + say(tabPolicy, "tab capture") +
+    ". If either is blocked here, opening this visualizer in its own full browser tab or " +
+    "window is where the browser can prompt; Audio file and Demo work in any view. " +
+    "Nothing is recorded or uploaded either way.";
+})();
+
+function setStatus(t){ statusEl.textContent = t; }
+function setError(t){
+  if(t){ errorText.textContent = t; errorEl.classList.add("show"); showControls(); }
+  else errorEl.classList.remove("show");
+}
+$("dismissError").addEventListener("click", function(){ setError(null); });
+
+function paintSource(){
+  btnDemo.setAttribute("aria-pressed", source === "demo" ? "true" : "false");
+  btnMic.setAttribute("aria-pressed", source === "mic" ? "true" : "false");
+  btnTab.setAttribute("aria-pressed", source === "tab" ? "true" : "false");
+  btnFile.setAttribute("aria-pressed", source === "file" ? "true" : "false");
+  btnFileToggle.hidden = source !== "file";
+  btnFileToggle.textContent = filePlaying ? "Pause file" : "Play file";
+}
+function paintShape(){
+  shapeBtns.forEach(function(b, i){
+    b.setAttribute("aria-pressed", shape === i ? "true" : "false");
+  });
+}
+
+/* What keeps running after a failed source switch — named honestly
+   instead of always claiming demo. */
+function meanwhile(){
+  if(source === "file") return "Your audio file keeps playing meanwhile.";
+  if(source === "mic") return "The microphone keeps feeding it meanwhile.";
+  if(source === "tab") return "Tab audio keeps feeding it meanwhile.";
+  return "Demo motion keeps running meanwhile.";
+}
+function blockedByFrame(kind){
+  return kind === "mic"
+    ? "This embedded view blocks microphone access at the frame level — the browser never even gets to ask you, and the page can't override that from inside. Open this visualizer in its own full browser tab or window and try Microphone there, where the browser can actually prompt. Right here, Audio file works. " + meanwhile()
+    : "This embedded view blocks tab capture at the frame level — the browser's share picker can't open from inside it, and the page can't override that. Open this visualizer in its own full browser tab or window, try Tab audio there, and tick “Share tab audio”. Right here, Audio file works. " + meanwhile();
+}
+function permissionError(kind, err){
+  var name = err && err.name ? err.name : "";
+  if(name === "NotAllowedError" || name === "SecurityError"){
+    if(kind === "mic"){
+      if(micPolicy === "blocked") return Promise.resolve(blockedByFrame("mic"));
+      var done = function(state){
+        if(state === "denied")
+          return "The browser has the microphone blocked for this site. Click the tune/lock icon at the left of the address bar, set Microphone to Allow, then tap Microphone here again. " + meanwhile();
+        return "Microphone permission was refused at the browser's prompt. Tap Microphone again and choose Allow — if no prompt appears, check the tune/lock icon in the address bar and set Microphone to Allow. " + meanwhile();
+      };
+      if(navigator.permissions && navigator.permissions.query){
+        return navigator.permissions.query({ name: "microphone" })
+          .then(function(r){ return done(r.state); })
+          .catch(function(){ return done(""); });
+      }
+      return Promise.resolve(done(""));
+    }
+    if(tabPolicy === "blocked") return Promise.resolve(blockedByFrame("tab"));
+    return Promise.resolve("Tab capture didn't start — the share picker was closed or cancelled before a tab was picked. Tap Tab audio again, choose the specific tab playing music (not a window or screen), and make sure “Share tab audio” is ticked. " + meanwhile());
+  }
+  if(name === "NotFoundError" || name === "OverconstrainedError")
+    return Promise.resolve("No microphone was found on this device. Tab audio or an audio file will still feed the visualizer. " + meanwhile());
+  if(name === "NotReadableError")
+    return Promise.resolve("The microphone is busy in another app. Close whatever's using it and try again. " + meanwhile());
+  return Promise.resolve("That audio source couldn't start (" + (name || "unknown error") + "). " + meanwhile());
+}
+
+/* ------------------------------ audio ------------------------------ */
+
+var audioCtx = null, analyser = null, stream = null, sourceNode = null;
+var fileAudio = null, fileUrl = null;
+
+/* Auto-gain trackers: per-band rolling average + decaying peak, plus a
+   short-term bass average for onset (beat) detection. `primed` snaps the
+   trackers to the first real frame so a new source calibrates at once. */
+var agc = { avg:[0.3,0.3,0.3], peak:[0.5,0.5,0.5], bassShort:0.3, prevBassRaw:0, lastBeatAt:-1, primed:false };
+var bands = { bass:0, mid:0, high:0, level:0, beat:0 };
+
+function stopCapture(){
+  if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+  if(sourceNode){ try{ sourceNode.disconnect(); }catch(e){} sourceNode = null; }
+  analyser = null;
+  if(fileAudio){ fileAudio.pause(); fileAudio = null; filePlaying = false; }
+  if(fileUrl){ URL.revokeObjectURL(fileUrl); fileUrl = null; }
+}
+function ensureContext(){
+  if(audioCtx){ audioCtx.resume().catch(function(){}); return audioCtx; }
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return null;
+  audioCtx = new AC();
+  return audioCtx;
+}
+function attachAnalyser(ctx, node, toSpeakers){
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  /* Light smoothing + a dB window that keeps hot, compressed tracks from
+     saturating every bin; the auto-gain in readBands does the rest. */
+  analyser.smoothingTimeConstant = 0.55;
+  analyser.minDecibels = -88;
+  analyser.maxDecibels = -22;
+  agc.primed = false;
+  node.connect(analyser);
+  if(toSpeakers) analyser.connect(ctx.destination);
+  sourceNode = node;
+}
+
+function startMic(){
+  setError(null);
+  if(micPolicy === "blocked"){ setError(blockedByFrame("mic")); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    setError("This view doesn't offer microphone access at all (it needs a secure page with mic permission). Tab audio or an audio file may still work. " + meanwhile());
+    return;
+  }
+  /* Start/resume the audio engine inside the tap itself — creating it
+     after the permission prompt can leave it suspended. */
+  var ctx = ensureContext();
+  navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false },
+    video: false
+  }).catch(function(err){
+    if(err && err.name === "OverconstrainedError")
+      return navigator.mediaDevices.getUserMedia({ audio:true, video:false });
+    throw err;
+  }).then(function(s){
+    if(!ctx) throw new Error("no audio context");
+    ctx.resume().catch(function(){});
+    stopCapture();
+    stream = s;
+    attachAnalyser(ctx, ctx.createMediaStreamSource(s), false);
+    source = "mic"; paintSource();
+    setStatus("Listening through the microphone — play music on your speakers and watch it move. Nothing is recorded or sent anywhere.");
+    var track = s.getAudioTracks()[0];
+    if(track) track.addEventListener("ended", function(){
+      stopCapture(); source = "demo"; paintSource();
+      setStatus("Microphone stream ended — back to demo motion.");
+    });
+  }).catch(function(err){
+    permissionError("mic", err).then(setError);
+  });
+}
+
+function startTab(){
+  setError(null);
+  if(tabPolicy === "blocked"){ setError(blockedByFrame("tab")); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+    setError("This browser/view doesn't offer tab-audio capture. Chrome on desktop does — pick the music tab and tick “Share tab audio”. " + meanwhile());
+    return;
+  }
+  var ctx = ensureContext();
+  navigator.mediaDevices.getDisplayMedia({ video:true, audio:true }).then(function(s){
+    if(s.getAudioTracks().length === 0){
+      s.getTracks().forEach(function(t){ t.stop(); });
+      setError("That share came through with no audio. In Chrome's picker, choose the specific tab playing music (not a window or screen) and make sure “Share tab audio” is ticked, then try again. " + meanwhile());
+      return;
+    }
+    if(!ctx) throw new Error("no audio context");
+    ctx.resume().catch(function(){});
+    stopCapture();
+    stream = s;
+    attachAnalyser(ctx, ctx.createMediaStreamSource(s), false);
+    source = "tab"; paintSource();
+    setStatus("Listening to the shared tab's audio, straight from the browser. Stop sharing in the browser's bar when you're done.");
+    var track = s.getAudioTracks()[0];
+    if(track) track.addEventListener("ended", function(){
+      stopCapture(); source = "demo"; paintSource();
+      setStatus("Tab sharing stopped — back to demo motion.");
+    });
+  }).catch(function(err){
+    permissionError("tab", err).then(setError);
+  });
+}
+
+function startFile(file){
+  setError(null);
+  var ctx = ensureContext();
+  if(!ctx){ setError("This browser couldn't start its audio engine for file playback."); return; }
+  stopCapture();
+  fileUrl = URL.createObjectURL(file);
+  fileAudio = new Audio(fileUrl);
+  fileAudio.loop = true;
+  attachAnalyser(ctx, ctx.createMediaElementSource(fileAudio), true);
+  source = "file"; paintSource();
+  setStatus("Playing " + file.name + " through the visualizer (loops). Levels auto-adjust to the track — Sensitivity now sets how hard it dances, not how loud it is.");
+  fileAudio.play().then(function(){
+    filePlaying = true; paintSource();
+  }).catch(function(){
+    filePlaying = false; paintSource();
+    setError("The browser refused to play that file. Try an MP3 or WAV.");
+  });
+}
+
+function goDemo(){
+  stopCapture();
+  source = "demo"; paintSource();
+  setError(null);
+  setStatus("Demo motion — pick Microphone for your speakers, or Tab audio for music in this browser.");
+}
+
+btnDemo.addEventListener("click", goDemo);
+btnMic.addEventListener("click", startMic);
+btnTab.addEventListener("click", startTab);
+btnFile.addEventListener("click", function(){ fileInput.click(); });
+fileInput.addEventListener("change", function(){
+  var f = fileInput.files && fileInput.files[0];
+  if(f) startFile(f);
+  fileInput.value = "";
+});
+btnFileToggle.addEventListener("click", function(){
+  if(!fileAudio) return;
+  if(fileAudio.paused){
+    if(audioCtx) audioCtx.resume().catch(function(){});
+    fileAudio.play().then(function(){ filePlaying = true; paintSource(); }).catch(function(){});
+  }else{
+    fileAudio.pause(); filePlaying = false; paintSource();
+  }
+});
+
+/* Drag & drop an audio file anywhere. */
+var dragDepth = 0;
+window.addEventListener("dragenter", function(e){
+  e.preventDefault(); dragDepth++;
+  $("dropHint").classList.add("show");
+});
+window.addEventListener("dragleave", function(){
+  dragDepth = Math.max(0, dragDepth - 1);
+  if(!dragDepth) $("dropHint").classList.remove("show");
+});
+window.addEventListener("dragover", function(e){ e.preventDefault(); });
+window.addEventListener("drop", function(e){
+  e.preventDefault(); dragDepth = 0;
+  $("dropHint").classList.remove("show");
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) startFile(f);
+});
+
+/* ------------------------------ controls ------------------------------ */
+
+var shapeState = { a:0, b:0, morph:1, lastChange:performance.now() };
+function pickShape(idx){
+  shape = idx; paintShape();
+  shapeState.a = shapeState.morph >= 1 ? shapeState.b : shapeState.a;
+  shapeState.b = idx;
+  shapeState.morph = 0;
+  shapeState.lastChange = performance.now();
+}
+shapeBtns.forEach(function(b){
+  b.addEventListener("click", function(){ pickShape(Number(b.getAttribute("data-shape"))); });
+});
+btnMorph.addEventListener("click", function(){
+  autoMorph = !autoMorph;
+  btnMorph.setAttribute("aria-pressed", autoMorph ? "true" : "false");
+  btnMorph.textContent = autoMorph ? "Auto-morph on" : "Auto-morph off";
+  shapeState.lastChange = performance.now();
+});
+sensInput.addEventListener("input", function(){ sensitivity = Number(sensInput.value); });
+
+/* Fullscreen + keep the screen awake while she's dancing. */
+var wakeLock = null;
+function requestWakeLock(){
+  if(!navigator.wakeLock) return;
+  navigator.wakeLock.request("screen").then(function(w){ wakeLock = w; }).catch(function(){});
+}
+document.addEventListener("visibilitychange", function(){
+  if(!document.hidden && document.fullscreenElement) requestWakeLock();
+});
+function goFullscreen(){
+  if(document.fullscreenElement){
+    document.exitFullscreen().catch(function(){});
+    return;
+  }
+  var el = document.getElementById("stage");
+  try{
+    var p = el.requestFullscreen && el.requestFullscreen();
+    if(p && p.catch) p.catch(function(){
+      setError("Fullscreen was refused by this view. The visualizer already fills the page — hide the controls for the clean look.");
+    });
+  }catch(e){
+    setError("Fullscreen isn't available in this view. Hide the controls for the clean look instead.");
+  }
+}
+btnFullscreen.addEventListener("click", goFullscreen);
+document.addEventListener("fullscreenchange", function(){
+  btnFullscreen.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+  if(document.fullscreenElement){ requestWakeLock(); wake(5000); }
+  else wake();
+});
+
+/* Auto-fading deck: generous first delay so the controls are discoverable,
+   then a shorter idle fade. Any tap / key / pointer move wakes them. */
+var hideTimer = null;
+function wake(delay){
+  document.body.classList.remove("controls-hidden");
+  showBtn.hidden = true;
+  clearTimeout(hideTimer);
+  /* Auto-fade is a fullscreen pleasure only — windowed, the deck stays
+     put until Hide controls is pressed, so nothing vanishes mid-tap. */
+  if(document.fullscreenElement)
+    hideTimer = setTimeout(hideControls, delay || 6000);
+}
+function showControls(){ wake(6000); }
+function hideControls(){
+  document.body.classList.add("controls-hidden");
+  showBtn.hidden = false;
+  if(document.activeElement && document.activeElement !== document.body)
+    document.activeElement.blur();
+}
+btnHide.addEventListener("click", hideControls);
+showBtn.addEventListener("click", showControls);
+canvas.addEventListener("click", function(){
+  if(document.body.classList.contains("controls-hidden")) showControls();
+  else hideControls();
+});
+["pointermove", "pointerdown", "touchstart"].forEach(function(ev){
+  window.addEventListener(ev, function(e){
+    if(e.target === canvas && ev !== "pointermove") return; /* canvas tap toggles */
+    if(document.body.classList.contains("controls-hidden")){
+      if(ev === "pointermove") showControls();
+    }else{
+      wake(6000);
+    }
+  }, { passive:true });
+});
+wake();
+
+/* Keyboard / D-pad: arrows walk the controls, Enter picks (native),
+   F fullscreen, H hide/show, 1–4 shapes, Esc brings the deck back. */
+function focusables(){
+  return Array.prototype.slice.call(
+    document.querySelectorAll("#deck button:not([hidden]), #deck input, #deck summary, #showBtn")
+  ).filter(function(el){ return el.offsetParent !== null || el === showBtn; });
+}
+window.addEventListener("keydown", function(e){
+  var hidden = document.body.classList.contains("controls-hidden");
+  if(hidden && e.key !== "Escape"){ showControls(); }
+  else wake(6000);
+
+  var k = e.key;
+  if(k === "Escape"){
+    if(hidden){ showControls(); e.preventDefault(); }
+    return; /* otherwise the browser owns Esc (leaves fullscreen) */
+  }
+  var tag = (document.activeElement && document.activeElement.tagName) || "";
+  var typing = tag === "INPUT" && document.activeElement.type !== "range" && document.activeElement.type !== "file";
+  if(typing) return;
+
+  if(k === "f" || k === "F"){ goFullscreen(); return; }
+  if(k === "h" || k === "H"){
+    if(hidden) showControls(); else hideControls();
+    return;
+  }
+  if(k >= "1" && k <= "4"){ pickShape(Number(k) - 1); return; }
+
+  if(k.indexOf("Arrow") === 0){
+    var onSlider = document.activeElement === sensInput;
+    if(onSlider && (k === "ArrowLeft" || k === "ArrowRight")) return; /* slider adjusts */
+    var list = focusables().filter(function(el){
+      return hidden ? el === showBtn : el !== showBtn;
+    });
+    if(!list.length) return;
+    var i = list.indexOf(document.activeElement);
+    var dir = (k === "ArrowRight" || k === "ArrowDown") ? 1 : -1;
+    var next = i === -1 ? (dir > 0 ? list[0] : list[list.length - 1])
+                        : list[(i + dir + list.length) % list.length];
+    next.focus();
+    e.preventDefault();
+  }
+});
+
+/* Pointer parallax */
+var pointer = { x:0, y:0, tx:0, ty:0 };
+window.addEventListener("pointermove", function(e){
+  pointer.tx = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.ty = (e.clientY / window.innerHeight) * 2 - 1;
+}, { passive:true });
+
+/* ------------------------------ band analysis ------------------------------ */
+
+var freq = new Uint8Array(1024);
+var demoStart = performance.now();
+
+function readBands(now, dt){
+  /* Sensitivity scales contrast (deviation from each band's own rolling
+     average), not absolute level. */
+  var contrast = 0.45 + 0.55 * sensitivity;
+  var bass = 0, mid = 0, high = 0, level = 0;
+  var beat = bands.beat * Math.exp(-dt * 5.5);
+
+  if(analyser && audioCtx){
+    analyser.getByteFrequencyData(freq);
+    var binHz = audioCtx.sampleRate / analyser.fftSize;
+    /* Power-mean per band: peaks count, so a kick registers instead of
+       being averaged away across hundreds of bins. */
+    function bandRaw(lo, hi){
+      var a = Math.max(1, Math.floor(lo / binHz));
+      var b = Math.min(freq.length - 1, Math.ceil(hi / binHz));
+      var sum = 0;
+      for(var i = a; i <= b; i++){
+        var v = freq[i] / 255;
+        sum += v * v;
+      }
+      return Math.sqrt(sum / Math.max(1, b - a + 1));
+    }
+    var raw = [bandRaw(30, 160), bandRaw(160, 2000), bandRaw(2000, 11000)];
+    if(!agc.primed){
+      agc.avg = raw.slice();
+      agc.peak = raw.map(function(r){ return Math.max(r, 0.2); });
+      agc.bassShort = raw[0];
+      agc.prevBassRaw = raw[0];
+      agc.primed = true;
+    }
+    var display = raw.map(function(r, i){
+      var avg = agc.avg[i];
+      var peak = Math.max(r, agc.peak[i] * Math.exp(-dt / 7));
+      agc.peak[i] = peak;
+      agc.avg[i] = avg + (r - avg) * (1 - Math.exp(-dt / 2.2));
+      var span = Math.max(0.1, peak - avg, avg * 0.2);
+      var rel = (r - avg) / span;
+      /* Above-average moments swing wide, dips stay shallow, soft clip
+         keeps even max sensitivity from hard-pinning. */
+      var dev = (rel > 0 ? rel * 0.55 : rel * 0.22) * contrast;
+      var d = 0.4 + dev;
+      d = d > 0 ? Math.tanh(d * 1.25) / Math.tanh(1.25) : d * 0.3;
+      /* Silence gate: auto-gain must not inflate a quiet room (or a
+         paused file) into a full dance. */
+      var gate = Math.min(1, r / 0.2);
+      return Math.max(0.04, Math.min(1.08, d)) * (0.12 + 0.88 * gate);
+    });
+    bass = display[0]; mid = display[1]; high = display[2];
+    level = (bass + mid + high) / 3;
+
+    /* Beat = bass jumping above its short-term average while still rising
+       (onset), strength proportional to the jump. Relative, so it fires
+       on a hot mastered track and a quiet mic alike. */
+    var bassRaw = raw[0];
+    var jump = bassRaw - agc.bassShort;
+    var tSec = now / 1000;
+    if(jump > 0.055 && bassRaw > agc.prevBassRaw && bassRaw > 0.25 && tSec - agc.lastBeatAt > 0.22){
+      beat = Math.max(beat, Math.min(1, jump / 0.16));
+      agc.lastBeatAt = tSec;
+    }
+    agc.bassShort += (bassRaw - agc.bassShort) * (1 - Math.exp(-dt / 0.38));
+    agc.prevBassRaw = bassRaw;
+  }else{
+    /* Idle demo: a procedural 112 BPM-ish groove. Motion only — the
+       status line says so; nothing here pretends to be live audio. */
+    var t = (now - demoStart) / 1000;
+    var beatPhase = (t * 112) / 60;
+    var kick = Math.pow(1 - (beatPhase % 1), 3);
+    var off = Math.pow(1 - ((beatPhase + 0.5) % 1), 4);
+    function demo(v){ return Math.max(0.04, Math.min(1.05, 0.45 + (v - 0.45) * contrast)); }
+    bass = demo(0.22 + kick * 0.62);
+    mid = demo(0.24 + 0.2 * Math.pow(Math.sin(t * 1.7), 2) + off * 0.28);
+    high = demo(0.14 + 0.16 * Math.abs(Math.sin(t * 6.3)) + off * 0.22);
+    level = (bass + mid + high) / 3;
+    if(kick > 0.92) beat = 1;
+  }
+
+  function ease(from, to){
+    return from + (to - from) * (1 - Math.exp(-dt * (to > from ? 18 : 7)));
+  }
+  bands = {
+    bass: ease(bands.bass, bass),
+    mid: ease(bands.mid, mid),
+    high: ease(bands.high, high),
+    level: ease(bands.level, level),
+    beat: beat
+  };
+  return bands;
+}
+
+/* ------------------------------ WebGL ------------------------------ */
+
+function compile(gl, type, src){
+  var sh = gl.createShader(type);
+  if(!sh) return null;
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)){ gl.deleteShader(sh); return null; }
+  return sh;
+}
+function makeProgram(gl, vert, frag){
+  var vs = compile(gl, gl.VERTEX_SHADER, vert);
+  var fs = compile(gl, gl.FRAGMENT_SHADER, frag);
+  if(!vs || !fs) return null;
+  var prog = gl.createProgram();
+  if(!prog) return null;
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  return prog;
+}
+function getUniforms(gl, prog, names){
+  var out = {};
+  names.forEach(function(n){ out[n] = gl.getUniformLocation(prog, n); });
+  return out;
+}
+
+(function initGL(){
+  var gl = null;
+  try{
+    gl = canvas.getContext("webgl", {
+      antialias:false, alpha:false, powerPreference:"high-performance"
+    });
+  }catch(e){ gl = null; }
+  if(!gl){ $("glFail").classList.add("show"); return; }
+  canvas.addEventListener("webglcontextlost", function(e){
+    e.preventDefault();
+    $("glFail").querySelector("p").textContent =
+      "The graphics context was lost (the GPU hiccuped). Reload the page and she'll be back.";
+    $("glFail").classList.add("show");
+  });
+
+  var chromeProg = makeProgram(gl, QUAD_VERT, CHROME_FRAG);
+  var particleProg = makeProgram(gl, PARTICLE_VERT, PARTICLE_FRAG);
+  if(!chromeProg || !particleProg){ $("glFail").classList.add("show"); return; }
+  var cu = getUniforms(gl, chromeProg, ["uRes","uTime","uBass","uMid","uHigh","uLevel","uBeat","uPointer"]);
+  var pu = getUniforms(gl, particleProg, ["uTime","uAspect","uPixelRatio","uBass","uMid","uHigh","uBeat","uShapeA","uShapeB","uMorph","uPointer"]);
+
+  var quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+
+  var small = Math.min(window.innerWidth, window.innerHeight) < 640;
+  var COUNT = small ? 7000 : 14000;
+  var seeds = new Float32Array(COUNT * 4);
+  for(var i = 0; i < COUNT * 4; i++) seeds[i] = Math.random();
+  var seedBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+
+  var last = performance.now();
+  var start = last;
+  var meterTick = 0;
+
+  /* Adaptive render scale: the raymarch is the expensive part. Start
+     capped on big screens, step down while frames run long, back up
+     with headroom — chrome looks fine softer, a frozen page doesn't. */
+  var area = window.innerWidth * window.innerHeight;
+  var renderScale = area > 900000 ? 0.65 : area > 350000 ? 0.8 : 1;
+  var frameMsEma = 16, framesSinceAdjust = 0;
+
+  function resize(){
+    var dpr = Math.min(
+      window.devicePixelRatio || 1, 1.6,
+      1600 / Math.max(1, canvas.clientWidth),
+      1200 / Math.max(1, canvas.clientHeight)
+    ) * renderScale;
+    var w = Math.floor(canvas.clientWidth * dpr);
+    var h = Math.floor(canvas.clientHeight * dpr);
+    if(canvas.width !== w || canvas.height !== h){
+      canvas.width = w; canvas.height = h;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    return dpr;
+  }
+
+  function frame(now){
+    requestAnimationFrame(frame);
+    var rawMs = now - last;
+    var dt = Math.min(0.05, rawMs / 1000);
+    last = now;
+    if(document.hidden) return;
+
+    frameMsEma += (Math.min(rawMs, 250) - frameMsEma) * 0.08;
+    framesSinceAdjust++;
+    if(framesSinceAdjust >= 12){
+      framesSinceAdjust = 0;
+      if(frameMsEma > 42 && renderScale > 0.42)
+        renderScale = Math.max(0.42, renderScale * 0.78);
+      else if(frameMsEma < 15 && renderScale < 1)
+        renderScale = Math.min(1, renderScale * 1.12);
+    }
+
+    var dpr = resize();
+    var t = ((now - start) / 1000) * (reducedMotion ? 0.35 : 1);
+    var b = readBands(now, dt);
+
+    var s = shapeState;
+    if(s.morph < 1) s.morph = Math.min(1, s.morph + dt / 2.4);
+    if(autoMorph && s.morph >= 1 && now - s.lastChange > 14000 && !reducedMotion){
+      var nextShape = (s.b + 1) % SHAPES.length;
+      s.a = s.b; s.b = nextShape; s.morph = 0; s.lastChange = now;
+      shape = nextShape; paintShape();
+    }
+
+    pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 3);
+    pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 3);
+
+    /* Chrome blob pass */
+    gl.disable(gl.BLEND);
+    gl.useProgram(chromeProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    var aPos = gl.getAttribLocation(chromeProg, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(cu.uRes, canvas.width, canvas.height);
+    gl.uniform1f(cu.uTime, t);
+    gl.uniform1f(cu.uBass, b.bass);
+    gl.uniform1f(cu.uMid, b.mid);
+    gl.uniform1f(cu.uHigh, b.high);
+    gl.uniform1f(cu.uLevel, b.level);
+    gl.uniform1f(cu.uBeat, b.beat);
+    gl.uniform2f(cu.uPointer, pointer.x, pointer.y);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(aPos);
+
+    /* Particle shell pass (additive) */
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(particleProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf);
+    var aSeed = gl.getAttribLocation(particleProg, "aSeed");
+    gl.enableVertexAttribArray(aSeed);
+    gl.vertexAttribPointer(aSeed, 4, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(pu.uTime, t);
+    gl.uniform1f(pu.uAspect, canvas.width / Math.max(1, canvas.height));
+    gl.uniform1f(pu.uPixelRatio, dpr);
+    gl.uniform1f(pu.uBass, b.bass);
+    gl.uniform1f(pu.uMid, b.mid);
+    gl.uniform1f(pu.uHigh, b.high);
+    gl.uniform1f(pu.uBeat, b.beat);
+    gl.uniform1f(pu.uShapeA, s.a);
+    gl.uniform1f(pu.uShapeB, s.b);
+    gl.uniform1f(pu.uMorph, s.morph);
+    gl.uniform2f(pu.uPointer, pointer.x, pointer.y);
+    gl.drawArrays(gl.POINTS, 0, COUNT);
+    gl.disableVertexAttribArray(aSeed);
+
+    meterTick += dt;
+    if(meterTick > 0.05){
+      meterTick = 0;
+      var vals = [b.bass, b.mid, b.high];
+      for(var j = 0; j < 3; j++)
+        meterEls[j].style.width = Math.min(100, vals[j] * 100).toFixed(0) + "%";
+      beatDot.style.opacity = (0.15 + b.beat * 0.85).toFixed(2);
+      beatDot.style.transform = "scale(" + (1 + b.beat * 0.9).toFixed(2) + ")";
+    }
+  }
+  requestAnimationFrame(frame);
+})();
+
+paintSource();
+paintShape();
+</script>
+</body>
+</html>
