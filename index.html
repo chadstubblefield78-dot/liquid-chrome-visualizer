@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" type="image/png" href="favicon.png" />
-<link rel="apple-touch-icon" href="favicon.png" />
 <title>Liquid Chrome Visualizer</title>
 <style>
   :root{
@@ -26,6 +25,12 @@
   }
   #stage{position:fixed;inset:0;background:#000}
   #gl{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+  #cClip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+  #cParticles{position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none}
+  body.c-mode #cClip,body.c-mode #cParticles{display:block}
+  body.c-mode #gl{visibility:hidden}
+  .pill[aria-pressed="true"].mode{background:var(--teal);border-color:var(--teal);color:#fff}
+  .sliders{display:flex;flex-wrap:wrap;gap:6px 22px}
   .chrome-ui{transition:opacity .45s ease}
   body.controls-hidden .chrome-ui{opacity:0;pointer-events:none}
   body.controls-hidden #gl{cursor:none}
@@ -151,6 +156,8 @@
 </head>
 <body>
 <div id="stage">
+  <video id="cClip" src="c-clip.mp4" loop muted playsinline preload="auto" aria-label="Chad exact liquid chrome C clip looping"></video>
+  <canvas id="cParticles" aria-hidden="true"></canvas>
   <canvas id="gl" role="img"
     aria-label="Liquid chrome blob wrapped in teal and silver particles, moving with the music. Tap to show or hide controls."></canvas>
 
@@ -172,10 +179,11 @@
 
   <div id="deck" class="chrome-ui">
     <div id="deckInner">
-      <p id="status" role="status">Demo motion — pick Microphone for your speakers, or Tab audio for music in this browser.</p>
+      <p id="status" role="status">Demo beat — blob dancing. Pick Microphone for your speakers, Demo sound to hear the beat, or Audio file.</p>
 
       <div class="btnrow" role="group" aria-label="Audio source">
-        <button type="button" class="src" id="btnDemo" aria-pressed="true">Demo</button>
+        <button type="button" class="src" id="btnDemo" aria-pressed="true">Demo beat</button>
+        <button type="button" class="src" id="btnDemoSound" aria-pressed="false">Demo sound</button>
         <button type="button" class="src" id="btnMic" aria-pressed="false">Microphone</button>
         <button type="button" class="src" id="btnTab" aria-pressed="false">Tab audio</button>
         <button type="button" class="src" id="btnFile" aria-pressed="false">Audio file</button>
@@ -184,18 +192,23 @@
       </div>
 
       <div class="btnrow" role="group" aria-label="Particle shape">
-        <button type="button" class="pill shape" data-shape="0" aria-pressed="true">Orb</button>
+        <button type="button" class="pill toggle" id="btnMorph" aria-pressed="true">Auto</button>
         <button type="button" class="pill shape" data-shape="1" aria-pressed="false">Ring</button>
-        <button type="button" class="pill shape" data-shape="2" aria-pressed="false">Wave</button>
         <button type="button" class="pill shape" data-shape="3" aria-pressed="false">Helix</button>
-        <button type="button" class="pill toggle" id="btnMorph" aria-pressed="true">Auto-morph on</button>
+        <button type="button" class="pill shape" data-shape="0" aria-pressed="false">Orb</button>
+        <button type="button" class="pill shape" data-shape="2" aria-pressed="false">Wave</button>
+        <span class="spacer"></span>
+        <button type="button" class="pill mode" id="btnBlob" aria-pressed="true">Blob</button>
+        <button type="button" class="pill mode" id="btnCClip" aria-pressed="false">C clip</button>
       </div>
 
       <div class="btnrow">
-        <label class="sens">Sensitivity
-          <input type="range" id="sensitivity" min="0.4" max="1.6" step="0.05" value="1"
-                 aria-label="Visualizer sensitivity — how hard the chrome dances" />
-        </label>
+        <div class="sliders">
+        <label class="sens">Sensitivity <input type="range" id="sensitivity" min="0" max="100" step="1" value="50" aria-label="Sensitivity" /></label>
+        <label class="sens">Liquid <input type="range" id="liquid" min="0" max="100" step="1" value="65" aria-label="Liquid" /></label>
+        <label class="sens">Pulse <input type="range" id="pulse" min="0" max="100" step="1" value="55" aria-label="Pulse" /></label>
+        <label class="sens">Spin <input type="range" id="spin" min="0" max="100" step="1" value="50" aria-label="Spin" /></label>
+        </div>
         <div class="meters" aria-hidden="true">
           <span class="meter">Bass<span class="track"><span class="fill" id="mBass"></span></span></span>
           <span class="meter">Mid<span class="track"><span class="fill" id="mMid"></span></span></span>
@@ -211,7 +224,9 @@
         <summary>How to feed it your music</summary>
         <ul>
           <li><strong>Speakers (Pandora/Spotify on your Google Homes):</strong> tap Microphone and allow it — it hears the room, so keep the device near a speaker. It also hears talking and Kuki; that's the trade. Nothing is recorded or sent anywhere.</li>
-          <li><strong>Music in this browser (Spotify web, YouTube):</strong> tap Tab audio, pick the tab playing music in Chrome's picker, and tick “Share tab audio”. Cleanest signal, no room noise. On a TV there's no tab to share — use Microphone (if the TV has one), an audio file, or Demo.</li>
+          <li><strong>Tab audio:</strong> tap Tab audio, pick the tab playing music, and tick "Share tab audio" in Chrome's picker. Works on this HTTPS page in a full browser tab.</li>
+          <li><strong>C clip:</strong> your exact symbol clip looping. It's a fixed loop, so its melt timing can't follow the song — Pulse/sliders move the overlay and scale, the Blob is the one that truly dances on the beat.</li>
+          <li><strong>TV microphone:</strong> the Hisense has no built-in mic; the remote mic may only open while you hold its button, so room listening on TV is unproven — phone mic, file, and demo are the reliable routes.</li>
           <li><strong>Audio file:</strong> pick one, or drag &amp; drop it anywhere on the page. It plays through the visualizer and loops.</li>
           <li id="policyLine"><strong>Permissions:</strong> this page can't grant mic or tab access itself — the view embedding it decides whether the browser may even ask.</li>
           <li><strong>Sensitivity:</strong> levels auto-adjust to whatever's playing, loud file or quiet room. The slider sets how hard the chrome dances around that level — the starting spot is the sweet spot, left is calmer, right is wilder. The Beat dot flashes on each bass hit it catches.</li>
@@ -260,6 +275,9 @@ uniform float uMid;
 uniform float uHigh;
 uniform float uLevel;
 uniform float uBeat;
+uniform float uLiquid;
+uniform float uPulse;
+uniform float uSpin;
 uniform vec2 uPointer;
 
 float hash(vec3 p) {
@@ -302,14 +320,14 @@ float map(vec3 p) {
   p.xy *= rot(uPointer.x * 0.35 + sin(t * 0.11) * 0.12);
   p.yz *= rot(uPointer.y * 0.3);
   vec3 q = p;
-  q.xz *= rot(t * 0.16);
+  q.xz *= rot(t * 0.16 * uSpin);
   float warp = fbm(q * 1.7 + vec3(0.0, t * 0.22, t * 0.13));
-  float radius = 0.74 + uBass * 0.30 + uBeat * 0.09
-    + (warp - 0.5) * (0.34 + uMid * 0.42);
+  float radius = 0.74 + uBass * 0.30 * uPulse + uBeat * 0.16 * uPulse
+    + (warp - 0.5) * (0.10 + uLiquid * 0.55 + uMid * 0.42 * uLiquid);
   float d = length(p) - radius;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float a = t * (0.35 + fi * 0.13) + fi * 2.094;
+    float a = t * uSpin * (0.35 + fi * 0.13) + fi * 2.094;
     float orbit = 1.02 + sin(t * 0.5 + fi * 1.7) * 0.22 - uBass * 0.18;
     vec3 c = vec3(cos(a) * orbit, sin(a * 1.3 + fi) * 0.55, sin(a) * orbit * 0.7);
     float r = 0.20 + 0.10 * sin(t * 0.8 + fi * 2.1) + uMid * 0.10;
@@ -396,6 +414,7 @@ uniform float uBeat;
 uniform float uShapeA;
 uniform float uShapeB;
 uniform float uMorph;
+uniform float uSpin;
 uniform vec2 uPointer;
 varying vec3 vColor;
 varying float vAlpha;
@@ -444,7 +463,7 @@ void main() {
   pos += dir * (band * 0.62 + uBeat * 0.2 + idle);
   pos.y += sin(uTime * 0.9 + aSeed.y * 30.0) * uHigh * 0.06;
 
-  pos.xz *= rot2(uTime * 0.14 + uPointer.x * 0.5);
+  pos.xz *= rot2(uTime * 0.14 * uSpin + uPointer.x * 0.5);
   pos.yz *= rot2(0.32 + uPointer.y * 0.4 + sin(uTime * 0.09) * 0.1);
 
   float camZ = 3.6;
@@ -485,15 +504,17 @@ void main() {
 
 function $(id){ return document.getElementById(id); }
 var canvas = $("gl"), statusEl = $("status"), errorEl = $("error"), errorText = $("errorText");
-var btnDemo = $("btnDemo"), btnMic = $("btnMic"), btnTab = $("btnTab");
+var btnDemo = $("btnDemo"), btnMic = $("btnMic"), btnDemoSound = $("btnDemoSound"), btnTab = $("btnTab");
+var btnBlob=$("btnBlob"), btnCClip=$("btnCClip"), cClip=$("cClip"), cParticles=$("cParticles");
+var liquidInput=$("liquid"), pulseInput=$("pulse"), spinInput=$("spin");
 var btnFile = $("btnFile"), fileInput = $("fileInput"), btnFileToggle = $("btnFileToggle");
 var btnMorph = $("btnMorph"), btnFullscreen = $("btnFullscreen"), btnHide = $("btnHide");
 var showBtn = $("showBtn"), sensInput = $("sensitivity");
 var shapeBtns = Array.prototype.slice.call(document.querySelectorAll(".shape"));
 var meterEls = [$("mBass"), $("mMid"), $("mHigh")], beatDot = $("beatDot");
 
-var source = "demo";           // demo | mic | tab | file
-var shape = 0, autoMorph = true, sensitivity = 1.0;
+var source = "demo"; var visualMode="blob";
+var shape = 0, autoMorph = true, sensitivity = 1.0, liquidAmt=0.65, pulseAmt=0.55, spinAmt=1.0;
 var filePlaying = false;
 var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -518,9 +539,8 @@ var tabPolicy = framePolicy("display-capture");
   $("policyLine").innerHTML =
     "<strong>Permissions:</strong> this page can't grant mic or tab access itself — the view " +
     "embedding it decides whether the browser may even ask. Checked just now in this view: " +
-    say(micPolicy, "microphone") + "; " + say(tabPolicy, "tab capture") +
-    ". If either is blocked here, opening this visualizer in its own full browser tab or " +
-    "window is where the browser can prompt; Audio file and Demo work in any view. " +
+    say(micPolicy, "microphone") + ", " + say(tabPolicy, "tab audio") +
+    ". Audio file, Demo beat and Demo sound work regardless. " +
     "Nothing is recorded or uploaded either way.";
 })();
 
@@ -535,14 +555,17 @@ function paintSource(){
   btnDemo.setAttribute("aria-pressed", source === "demo" ? "true" : "false");
   btnMic.setAttribute("aria-pressed", source === "mic" ? "true" : "false");
   btnTab.setAttribute("aria-pressed", source === "tab" ? "true" : "false");
+  btnDemoSound.setAttribute("aria-pressed", source === "demosound" ? "true" : "false");
   btnFile.setAttribute("aria-pressed", source === "file" ? "true" : "false");
   btnFileToggle.hidden = source !== "file";
   btnFileToggle.textContent = filePlaying ? "Pause file" : "Play file";
 }
 function paintShape(){
-  shapeBtns.forEach(function(b, i){
-    b.setAttribute("aria-pressed", shape === i ? "true" : "false");
+  shapeBtns.forEach(function(b){
+    var idx=Number(b.getAttribute("data-shape"));
+    b.setAttribute("aria-pressed", (!autoMorph && shape===idx) ? "true" : "false");
   });
+  btnMorph.setAttribute("aria-pressed", autoMorph ? "true" : "false");
 }
 
 /* What keeps running after a failed source switch — named honestly
@@ -551,12 +574,13 @@ function meanwhile(){
   if(source === "file") return "Your audio file keeps playing meanwhile.";
   if(source === "mic") return "The microphone keeps feeding it meanwhile.";
   if(source === "tab") return "Tab audio keeps feeding it meanwhile.";
+  if(source === "demosound") return "Demo sound keeps playing meanwhile.";
   return "Demo motion keeps running meanwhile.";
 }
 function blockedByFrame(kind){
   return kind === "mic"
     ? "This embedded view blocks microphone access at the frame level — the browser never even gets to ask you, and the page can't override that from inside. Open this visualizer in its own full browser tab or window and try Microphone there, where the browser can actually prompt. Right here, Audio file works. " + meanwhile()
-    : "This embedded view blocks tab capture at the frame level — the browser's share picker can't open from inside it, and the page can't override that. Open this visualizer in its own full browser tab or window, try Tab audio there, and tick “Share tab audio”. Right here, Audio file works. " + meanwhile();
+    : "This embedded view blocks tab capture at the frame level. Open this visualizer in its own full browser tab and try Tab audio there. " + meanwhile();
 }
 function permissionError(kind, err){
   var name = err && err.name ? err.name : "";
@@ -576,10 +600,10 @@ function permissionError(kind, err){
       return Promise.resolve(done(""));
     }
     if(tabPolicy === "blocked") return Promise.resolve(blockedByFrame("tab"));
-    return Promise.resolve("Tab capture didn't start — the share picker was closed or cancelled before a tab was picked. Tap Tab audio again, choose the specific tab playing music (not a window or screen), and make sure “Share tab audio” is ticked. " + meanwhile());
+    return Promise.resolve("That source could not start. " + meanwhile());
   }
   if(name === "NotFoundError" || name === "OverconstrainedError")
-    return Promise.resolve("No microphone was found on this device. Tab audio or an audio file will still feed the visualizer. " + meanwhile());
+    return Promise.resolve("No microphone was found on this device. Audio file / Demo still work. " + meanwhile());
   if(name === "NotReadableError")
     return Promise.resolve("The microphone is busy in another app. Close whatever's using it and try again. " + meanwhile());
   return Promise.resolve("That audio source couldn't start (" + (name || "unknown error") + "). " + meanwhile());
@@ -597,6 +621,7 @@ var agc = { avg:[0.3,0.3,0.3], peak:[0.5,0.5,0.5], bassShort:0.3, prevBassRaw:0,
 var bands = { bass:0, mid:0, high:0, level:0, beat:0 };
 
 function stopCapture(){
+  if(typeof stopDemoSound==="function" && source!=="demosound") stopDemoSound();
   if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
   if(sourceNode){ try{ sourceNode.disconnect(); }catch(e){} sourceNode = null; }
   analyser = null;
@@ -628,7 +653,7 @@ function startMic(){
   setError(null);
   if(micPolicy === "blocked"){ setError(blockedByFrame("mic")); return; }
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    setError("This view doesn't offer microphone access at all (it needs a secure page with mic permission). Tab audio or an audio file may still work. " + meanwhile());
+    setError("Microphone access is not available here. Audio file / Demo still work. " + meanwhile());
     return;
   }
   /* Start/resume the audio engine inside the tap itself — creating it
@@ -648,7 +673,7 @@ function startMic(){
     stream = s;
     attachAnalyser(ctx, ctx.createMediaStreamSource(s), false);
     source = "mic"; paintSource();
-    setStatus("Listening through the microphone — play music on your speakers and watch it move. Nothing is recorded or sent anywhere.");
+    setStatus("Listening through the microphone — play music on your speakers. Nothing recorded/sent.");
     var track = s.getAudioTracks()[0];
     if(track) track.addEventListener("ended", function(){
       stopCapture(); source = "demo"; paintSource();
@@ -659,37 +684,53 @@ function startMic(){
   });
 }
 
+
 function startTab(){
   setError(null);
   if(tabPolicy === "blocked"){ setError(blockedByFrame("tab")); return; }
   if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
-    setError("This browser/view doesn't offer tab-audio capture. Chrome on desktop does — pick the music tab and tick “Share tab audio”. " + meanwhile());
+    setError("Tab audio capture is not available in this browser. Use Chrome/Edge on desktop, or Microphone / Audio file. " + meanwhile());
     return;
   }
   var ctx = ensureContext();
   navigator.mediaDevices.getDisplayMedia({ video:true, audio:true }).then(function(s){
-    if(s.getAudioTracks().length === 0){
-      s.getTracks().forEach(function(t){ t.stop(); });
-      setError("That share came through with no audio. In Chrome's picker, choose the specific tab playing music (not a window or screen) and make sure “Share tab audio” is ticked, then try again. " + meanwhile());
+    if(!s.getAudioTracks().length){
+      s.getTracks().forEach(function(t){t.stop();});
+      setError("No tab audio was shared — in Chrome's picker choose the music tab and tick \u201cShare tab audio\u201d, then try again. " + meanwhile());
       return;
     }
     if(!ctx) throw new Error("no audio context");
     ctx.resume().catch(function(){});
-    stopCapture();
+    stopCapture(); stopDemoSound();
     stream = s;
     attachAnalyser(ctx, ctx.createMediaStreamSource(s), false);
     source = "tab"; paintSource();
-    setStatus("Listening to the shared tab's audio, straight from the browser. Stop sharing in the browser's bar when you're done.");
-    var track = s.getAudioTracks()[0];
-    if(track) track.addEventListener("ended", function(){
+    setStatus("Listening to tab audio — play music in the shared tab. Nothing recorded/sent.");
+    s.getAudioTracks()[0].addEventListener("ended", function(){
       stopCapture(); source = "demo"; paintSource();
-      setStatus("Tab sharing stopped — back to demo motion.");
+      setStatus("Tab audio ended — back to demo motion.");
     });
   }).catch(function(err){
-    permissionError("tab", err).then(setError);
+    setError("Tab audio was cancelled or refused (" + ((err&&err.name)||"unknown") + "). Pick the music tab and tick Share tab audio. " + meanwhile());
   });
 }
 
+var demoTimer=null, demoStep=0;
+function stopDemoSound(){ if(demoTimer){clearInterval(demoTimer);demoTimer=null;} }
+function startDemoSound(){
+  setError(null); var ctx=ensureContext();
+  if(!ctx){setError("Audio engine could not start for Demo sound.");return;}
+  stopCapture(); stopDemoSound();
+  var gain=ctx.createGain(); gain.gain.value=0.5;
+  attachAnalyser(ctx,gain,true);
+  source="demosound"; paintSource();
+  setStatus("Demo sound playing — synthesized beat feeding the visualizer. Tap Demo beat for silent motion.");
+  function kick(){var o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,ctx.currentTime);o.frequency.exponentialRampToValueAtTime(45,ctx.currentTime+0.18);g.gain.setValueAtTime(0.9,ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.24);o.connect(g);g.connect(gain);o.start();o.stop(ctx.currentTime+0.26);}
+  function hat(){var len=ctx.sampleRate*0.05,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);var src=ctx.createBufferSource();src.buffer=buf;var f=ctx.createBiquadFilter();f.type="highpass";f.frequency.value=7000;var g=ctx.createGain();g.gain.value=0.18;src.connect(f);f.connect(g);g.connect(gain);src.start();}
+  function bassNote(fr){var o=ctx.createOscillator(),g=ctx.createGain();o.type="sawtooth";o.frequency.value=fr;var f=ctx.createBiquadFilter();f.type="lowpass";f.frequency.value=500;g.gain.setValueAtTime(0.16,ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.22);o.connect(f);f.connect(g);g.connect(gain);o.start();o.stop(ctx.currentTime+0.24);}
+  var notes=[55,55,65.4,49];
+  demoTimer=setInterval(function(){var st=demoStep%8;if(st%2===0){kick();bassNote(notes[(demoStep>>1)%4]);}else hat();demoStep++;},268);
+}
 function startFile(file){
   setError(null);
   var ctx = ensureContext();
@@ -710,15 +751,16 @@ function startFile(file){
 }
 
 function goDemo(){
-  stopCapture();
+  stopDemoSound(); stopCapture();
   source = "demo"; paintSource();
   setError(null);
-  setStatus("Demo motion — pick Microphone for your speakers, or Tab audio for music in this browser.");
+  setStatus("Demo beat — silent motion. Microphone for speakers, Demo sound to hear it, Audio file for your music.");
 }
 
 btnDemo.addEventListener("click", goDemo);
 btnMic.addEventListener("click", startMic);
 btnTab.addEventListener("click", startTab);
+btnDemoSound.addEventListener("click", startDemoSound);
 btnFile.addEventListener("click", function(){ fileInput.click(); });
 fileInput.addEventListener("change", function(){
   var f = fileInput.files && fileInput.files[0];
@@ -764,15 +806,28 @@ function pickShape(idx){
   shapeState.lastChange = performance.now();
 }
 shapeBtns.forEach(function(b){
-  b.addEventListener("click", function(){ pickShape(Number(b.getAttribute("data-shape"))); });
+  b.addEventListener("click", function(){ autoMorph=false; pickShape(Number(b.getAttribute("data-shape"))); paintShape(); });
 });
 btnMorph.addEventListener("click", function(){
-  autoMorph = !autoMorph;
-  btnMorph.setAttribute("aria-pressed", autoMorph ? "true" : "false");
-  btnMorph.textContent = autoMorph ? "Auto-morph on" : "Auto-morph off";
+  autoMorph = true; paintShape();
   shapeState.lastChange = performance.now();
 });
-sensInput.addEventListener("input", function(){ sensitivity = Number(sensInput.value); });
+sensInput.addEventListener("input", function(){ sensitivity = 0.4 + Number(sensInput.value)/100*1.2; });
+liquidInput.addEventListener("input", function(){ liquidAmt = Number(liquidInput.value)/100; });
+pulseInput.addEventListener("input", function(){ pulseAmt = Number(pulseInput.value)/100; });
+spinInput.addEventListener("input", function(){ spinAmt = Number(spinInput.value)/50; if(cClip) cClip.playbackRate=Math.max(0.25,spinAmt); });
+function setVisualMode(m){
+  visualMode=m;
+  document.body.classList.toggle("c-mode", m==="c");
+  btnBlob.setAttribute("aria-pressed", m==="blob"?"true":"false");
+  btnCClip.setAttribute("aria-pressed", m==="c"?"true":"false");
+  if(m==="c"){ cClip.playbackRate=Math.max(0.25,spinAmt); var pr=cClip.play(); if(pr&&pr.catch)pr.catch(function(){setError("C clip could not start playing in this WebView.");});
+    setStatus("C clip — your exact symbol looping. Fixed loop: melt timing cannot follow the song; Blob dances on the real beat."); }
+  else { cClip.pause(); setStatus("Blob — live liquid chrome dancing on the beat."); }
+}
+btnBlob.addEventListener("click",function(){setVisualMode("blob");});
+btnCClip.addEventListener("click",function(){setVisualMode("c");});
+cClip.addEventListener("click",function(){ if(document.body.classList.contains("controls-hidden"))showControls(); else hideControls(); });
 
 /* Fullscreen + keep the screen awake while she's dancing. */
 var wakeLock = null;
@@ -871,7 +926,7 @@ window.addEventListener("keydown", function(e){
   if(k >= "1" && k <= "4"){ pickShape(Number(k) - 1); return; }
 
   if(k.indexOf("Arrow") === 0){
-    var onSlider = document.activeElement === sensInput;
+    var onSlider = document.activeElement && document.activeElement.type==="range";
     if(onSlider && (k === "ArrowLeft" || k === "ArrowRight")) return; /* slider adjusts */
     var list = focusables().filter(function(el){
       return hidden ? el === showBtn : el !== showBtn;
@@ -1016,6 +1071,21 @@ function getUniforms(gl, prog, names){
   return out;
 }
 
+function drawCParticles(t,b){
+  var c=cParticles,ctx=c.getContext("2d");if(!ctx)return;
+  var w=c.clientWidth,h=c.clientHeight;if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  ctx.clearRect(0,0,w,h);var cx=w/2,cy=h/2,R=Math.min(w,h)*0.38*(1+b.beat*0.05*pulseAmt);
+  var mode=autoMorph?Math.floor(t/6)%4:shape; // 0 orb 1 ring 2 wave 3 helix
+  for(var i=0;i<220;i++){
+    var a=i/220*Math.PI*2+t*0.25*spinAmt,x,y;
+    if(mode===1){x=cx+Math.cos(a)*R*1.25;y=cy+Math.sin(a)*R*0.72;}
+    else if(mode===3){var yy=(i/220-0.5)*R*2.2;x=cx+Math.sin(a*3+t)*R*0.55;y=cy+yy;}
+    else if(mode===2){x=cx+(i/220-0.5)*w*0.85;y=cy+Math.sin(i*0.22+t*2.2)*R*0.35*(0.5+b.mid);}
+    else {var ph=Math.acos(1-2*(i+0.5)/220);x=cx+R*Math.sin(ph)*Math.cos(a);y=cy+R*Math.cos(ph)*0.85;}
+    ctx.fillStyle=i%5?"rgba(79,179,201,"+(0.35+b.high*0.6)+")":"rgba(238,246,247,0.9)";
+    ctx.beginPath();ctx.arc(x,y,1.4+b.beat*1.6,0,6.283);ctx.fill();
+  }
+}
 (function initGL(){
   var gl = null;
   try{
@@ -1034,8 +1104,8 @@ function getUniforms(gl, prog, names){
   var chromeProg = makeProgram(gl, QUAD_VERT, CHROME_FRAG);
   var particleProg = makeProgram(gl, PARTICLE_VERT, PARTICLE_FRAG);
   if(!chromeProg || !particleProg){ $("glFail").classList.add("show"); return; }
-  var cu = getUniforms(gl, chromeProg, ["uRes","uTime","uBass","uMid","uHigh","uLevel","uBeat","uPointer"]);
-  var pu = getUniforms(gl, particleProg, ["uTime","uAspect","uPixelRatio","uBass","uMid","uHigh","uBeat","uShapeA","uShapeB","uMorph","uPointer"]);
+  var cu = getUniforms(gl, chromeProg, ["uRes","uTime","uBass","uMid","uHigh","uLevel","uBeat","uLiquid","uPulse","uSpin","uPointer"]);
+  var pu = getUniforms(gl, particleProg, ["uTime","uAspect","uPixelRatio","uBass","uMid","uHigh","uBeat","uShapeA","uShapeB","uMorph","uSpin","uPointer"]);
 
   var quadBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -1121,6 +1191,9 @@ function getUniforms(gl, prog, names){
     gl.uniform1f(cu.uHigh, b.high);
     gl.uniform1f(cu.uLevel, b.level);
     gl.uniform1f(cu.uBeat, b.beat);
+    gl.uniform1f(cu.uLiquid, liquidAmt);
+    gl.uniform1f(cu.uPulse, 0.3+pulseAmt*1.4);
+    gl.uniform1f(cu.uSpin, Math.max(0.05,spinAmt));
     gl.uniform2f(cu.uPointer, pointer.x, pointer.y);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(aPos);
@@ -1143,10 +1216,16 @@ function getUniforms(gl, prog, names){
     gl.uniform1f(pu.uShapeA, s.a);
     gl.uniform1f(pu.uShapeB, s.b);
     gl.uniform1f(pu.uMorph, s.morph);
+    gl.uniform1f(pu.uSpin, Math.max(0.05,spinAmt));
     gl.uniform2f(pu.uPointer, pointer.x, pointer.y);
     gl.drawArrays(gl.POINTS, 0, COUNT);
     gl.disableVertexAttribArray(aSeed);
 
+    if(visualMode==="c"){
+      var sc=1+b.beat*0.06*(0.3+pulseAmt*1.4);
+      cClip.style.transform="scale("+sc.toFixed(3)+")";
+      drawCParticles(now/1000,b);
+    }
     meterTick += dt;
     if(meterTick > 0.05){
       meterTick = 0;
