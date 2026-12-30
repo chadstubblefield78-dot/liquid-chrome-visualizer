@@ -121,7 +121,9 @@
     position:absolute;right:16px;
     bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px),16px);
     border-radius:999px;min-height:52px;opacity:.85;color:var(--dim);
+    transition:opacity .8s ease;
   }
+  #showBtn.pill-faded{opacity:0;pointer-events:none}
   #showBtn:focus-visible{opacity:1}
 
   #glFail{
@@ -214,7 +216,7 @@
           <li><strong>Audio file:</strong> pick one, or drag &amp; drop it anywhere on the page. It plays through the visualizer and loops.</li>
           <li id="policyLine"><strong>Permissions:</strong> this page can't grant mic or tab access itself — the view embedding it decides whether the browser may even ask.</li>
           <li><strong>Sensitivity:</strong> levels auto-adjust to whatever's playing, loud file or quiet room. The slider sets how hard the chrome dances around that level — the starting spot is the sweet spot, left is calmer, right is wilder. The Beat dot flashes on each bass hit it catches.</li>
-          <li><strong>Remote / keyboard:</strong> arrow keys move between controls, <kbd>Enter</kbd> picks, <kbd>F</kbd> fullscreen, <kbd>H</kbd> hide/show controls, <kbd>1</kbd>–<kbd>4</kbd> shapes, <kbd>Esc</kbd> brings controls back. In fullscreen the controls fade on their own — any tap, key, or pointer move wakes them.</li>
+          <li><strong>Remote / keyboard:</strong> arrow keys move between controls, <kbd>Enter</kbd> picks, <kbd>F</kbd> fullscreen, <kbd>H</kbd> hide/show controls, <kbd>1</kbd>–<kbd>4</kbd> shapes, <kbd>Esc</kbd> brings controls back. Hide controls stays hidden until you tap the blob, press H or Esc, or use Show controls — mouse moves and stray keys will not bring them back.</li>
           <li>Move your pointer to tilt the chrome. Shapes morph on their own every ~14 seconds unless you turn Auto-morph off.</li>
         </ul>
       </details>
@@ -807,7 +809,20 @@ document.addEventListener("fullscreenchange", function(){
 /* Auto-fading deck: generous first delay so the controls are discoverable,
    then a shorter idle fade. Any tap / key / pointer move wakes them. */
 var hideTimer = null;
+var pillTimer = null;
+function schedulePillFade(){
+  clearTimeout(pillTimer);
+  pillTimer = setTimeout(function(){ showBtn.classList.add("pill-faded"); }, 3000);
+}
+function unfadePill(){
+  showBtn.classList.remove("pill-faded");
+  if(manualHide) schedulePillFade();
+}
+var manualHide = false; /* Hide controls button = sticky: only an explicit
+   Show controls / canvas tap / H / Esc brings the deck back. Mouse moves
+   and stray keys must NOT undo a deliberate hide. */
 function wake(delay){
+  if(manualHide) return;
   document.body.classList.remove("controls-hidden");
   showBtn.hidden = true;
   clearTimeout(hideTimer);
@@ -816,24 +831,29 @@ function wake(delay){
   if(document.fullscreenElement)
     hideTimer = setTimeout(hideControls, delay || 6000);
 }
-function showControls(){ wake(6000); }
-function hideControls(){
+function showControls(){ manualHide = false; clearTimeout(pillTimer); showBtn.classList.remove("pill-faded"); wake(6000); }
+function hideControls(manual){
+  if(manual) manualHide = true;
+  clearTimeout(hideTimer);
   document.body.classList.add("controls-hidden");
   showBtn.hidden = false;
+  showBtn.classList.remove("pill-faded");
+  schedulePillFade();
   if(document.activeElement && document.activeElement !== document.body)
     document.activeElement.blur();
 }
-btnHide.addEventListener("click", hideControls);
+btnHide.addEventListener("click", function(){ hideControls(true); });
 showBtn.addEventListener("click", showControls);
 canvas.addEventListener("click", function(){
   if(document.body.classList.contains("controls-hidden")) showControls();
-  else hideControls();
+  else hideControls(true);
 });
 ["pointermove", "pointerdown", "touchstart"].forEach(function(ev){
   window.addEventListener(ev, function(e){
     if(e.target === canvas && ev !== "pointermove") return; /* canvas tap toggles */
     if(document.body.classList.contains("controls-hidden")){
-      if(ev === "pointermove") showControls();
+      if(ev === "pointermove" && manualHide) unfadePill(); /* pill only, deck stays hidden */
+      else if(ev === "pointermove") showControls();
     }else{
       wake(6000);
     }
@@ -850,7 +870,10 @@ function focusables(){
 }
 window.addEventListener("keydown", function(e){
   var hidden = document.body.classList.contains("controls-hidden");
-  if(hidden && e.key !== "Escape"){ showControls(); }
+  if(hidden && manualHide && e.key !== "Escape" && e.key !== "h" && e.key !== "H"){
+    /* sticky hide: stray keys do nothing; H / Esc / Show controls return */
+  }
+  else if(hidden && e.key !== "Escape"){ showControls(); }
   else wake(6000);
 
   var k = e.key;
@@ -864,7 +887,7 @@ window.addEventListener("keydown", function(e){
 
   if(k === "f" || k === "F"){ goFullscreen(); return; }
   if(k === "h" || k === "H"){
-    if(hidden) showControls(); else hideControls();
+    if(hidden) showControls(); else hideControls(true);
     return;
   }
   if(k >= "1" && k <= "4"){ pickShape(Number(k) - 1); return; }
