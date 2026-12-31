@@ -173,7 +173,7 @@
 
   <div id="deck" class="chrome-ui">
     <div id="deckInner">
-      <p id="status" role="status">Demo motion — pick Microphone for your speakers, or Tab audio for music in this browser.</p>
+      <p id="status" role="status">Starting the microphone — allow it if the browser asks, and play music on your speakers.</p>
 
       <div class="btnrow" role="group" aria-label="Audio source">
         <button type="button" class="src" id="btnDemo" aria-pressed="true">Demo</button>
@@ -189,7 +189,7 @@
         <button type="button" class="pill shape" data-shape="1" aria-pressed="false">Ring</button>
         <button type="button" class="pill shape" data-shape="2" aria-pressed="false">Wave</button>
         <button type="button" class="pill shape" data-shape="3" aria-pressed="false">Helix</button>
-        <button type="button" class="pill toggle" id="btnMorph" aria-pressed="true">Auto-morph on</button>
+        <button type="button" class="pill toggle" id="btnMorph" aria-pressed="false">Auto-morph off</button>
       </div>
 
       <div class="btnrow">
@@ -217,7 +217,7 @@
           <li id="policyLine"><strong>Permissions:</strong> this page can't grant mic or tab access itself — the view embedding it decides whether the browser may even ask.</li>
           <li><strong>Sensitivity:</strong> levels auto-adjust to whatever's playing, loud file or quiet room. The slider sets how hard the chrome dances around that level — the starting spot is the sweet spot, left is calmer, right is wilder. The Beat dot flashes on each bass hit it catches.</li>
           <li><strong>Remote / keyboard:</strong> arrow keys move between controls, <kbd>Enter</kbd> picks, <kbd>F</kbd> fullscreen, <kbd>H</kbd> hide/show controls, <kbd>1</kbd>–<kbd>4</kbd> shapes, <kbd>Esc</kbd> brings controls back. Hide controls stays hidden until you tap the blob, press H or Esc, or use Show controls — mouse moves and stray keys will not bring them back.</li>
-          <li>Move your pointer to tilt the chrome. Shapes morph on their own every ~14 seconds unless you turn Auto-morph off.</li>
+          <li>Move your pointer to tilt the chrome. It starts on Orb with Auto-morph off and tries the microphone on open; turn Auto-morph on if you want shapes to change on their own every ~14 seconds.</li>
         </ul>
       </details>
     </div>
@@ -494,7 +494,7 @@ var shapeBtns = Array.prototype.slice.call(document.querySelectorAll(".shape"));
 var meterEls = [$("mBass"), $("mMid"), $("mHigh")], beatDot = $("beatDot");
 
 var source = "demo";           // demo | mic | tab | file
-var shape = 0, autoMorph = true, sensitivity = 1.0;
+var shape = 0, autoMorph = false, sensitivity = 1.0;
 var filePlaying = false;
 var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -625,11 +625,16 @@ function attachAnalyser(ctx, node, toSpeakers){
   sourceNode = node;
 }
 
-function startMic(){
+function startMic(auto){
   setError(null);
-  if(micPolicy === "blocked"){ setError(blockedByFrame("mic")); return; }
+  if(micPolicy === "blocked"){
+    if(auto) setStatus("Demo motion — this embedded view blocks the microphone, so tap Microphone in a full browser tab to feed it your speakers.");
+    else setError(blockedByFrame("mic"));
+    return;
+  }
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    setError("This view doesn't offer microphone access at all (it needs a secure page with mic permission). Tab audio or an audio file may still work. " + meanwhile());
+    if(auto) setStatus("Demo motion — this view doesn't offer microphone access. Tab audio or an audio file may still work.");
+    else setError("This view doesn't offer microphone access at all (it needs a secure page with mic permission). Tab audio or an audio file may still work. " + meanwhile());
     return;
   }
   /* Start/resume the audio engine inside the tap itself — creating it
@@ -656,9 +661,45 @@ function startMic(){
       setStatus("Microphone stream ended — back to demo motion.");
     });
   }).catch(function(err){
-    permissionError("mic", err).then(setError);
+    if(auto){
+      /* Auto-start on open must never greet Chad with an error banner:
+         if the browser won't grant the mic without a tap, stay on demo
+         and say so plainly in the status line. */
+      source = "demo"; paintSource();
+      setStatus("Demo motion — tap Microphone and choose Allow to feed it your speakers. After that, this browser should start the mic on open.");
+    }else{
+      permissionError("mic", err).then(setError);
+    }
   });
 }
+
+/* Chad's default (Dec 31): open on the microphone. Browsers still own
+   the permission — if it's already granted this starts silently; if
+   not, the browser may prompt on open, and if it refuses without a
+   tap we fall back to demo with no error banner. A denied permission
+   is respected and not re-prompted on every load. */
+function autoStartMic(){
+  if(micPolicy === "blocked"){ startMic(true); return; }
+  if(navigator.permissions && navigator.permissions.query){
+    navigator.permissions.query({ name: "microphone" }).then(function(r){
+      if(r.state === "denied"){
+        setStatus("Demo motion — the microphone is blocked for this site. Tap Microphone after setting it to Allow in the address bar.");
+        return;
+      }
+      startMic(true);
+    }).catch(function(){ startMic(true); });
+  }else{
+    startMic(true);
+  }
+}
+/* An AudioContext created before any tap can start suspended; the
+   first pointer/key interaction resumes it so the mic actually feeds
+   the analyser. */
+["pointerdown", "keydown"].forEach(function(ev){
+  window.addEventListener(ev, function(){
+    if(audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(function(){});
+  }, { passive: true });
+});
 
 function startTab(){
   setError(null);
@@ -718,7 +759,8 @@ function goDemo(){
 }
 
 btnDemo.addEventListener("click", goDemo);
-btnMic.addEventListener("click", startMic);
+btnMic.addEventListener("click", function(){ startMic(false); });
+autoStartMic();
 btnTab.addEventListener("click", startTab);
 btnFile.addEventListener("click", function(){ fileInput.click(); });
 fileInput.addEventListener("change", function(){
