@@ -150,7 +150,7 @@
   }
 </style>
 </head>
-<body>
+<body class="controls-hidden">
 <div id="stage">
   <canvas id="gl" role="img"
     aria-label="Liquid chrome blob wrapped in teal and silver particles, moving with the music. Tap to show or hide controls."></canvas>
@@ -217,13 +217,13 @@
           <li id="policyLine"><strong>Permissions:</strong> this page can't grant mic or tab access itself — the view embedding it decides whether the browser may even ask.</li>
           <li><strong>Sensitivity:</strong> levels auto-adjust to whatever's playing, loud file or quiet room. The slider sets how hard the chrome dances around that level — the starting spot is the sweet spot, left is calmer, right is wilder. The Beat dot flashes on each bass hit it catches.</li>
           <li><strong>Remote / keyboard:</strong> arrow keys move between controls, <kbd>Enter</kbd> picks, <kbd>F</kbd> fullscreen, <kbd>H</kbd> hide/show controls, <kbd>1</kbd>–<kbd>4</kbd> shapes, <kbd>Esc</kbd> brings controls back. Hide controls stays hidden until you tap the blob, press H or Esc, or use Show controls — mouse moves and stray keys will not bring them back.</li>
-          <li>Move your pointer to tilt the chrome. It starts on Orb with Auto-morph off and tries the microphone on open; turn Auto-morph on if you want shapes to change on their own every ~14 seconds.</li>
+          <li>Move your pointer to tilt the chrome. It starts on Orb with Auto-morph off, controls hidden, and tries the microphone on open — tap the blob or Show controls to bring the deck back; turn Auto-morph on if you want shapes to change on their own every ~14 seconds.</li>
         </ul>
       </details>
     </div>
   </div>
 
-  <button type="button" id="showBtn" hidden>Show controls</button>
+  <button type="button" id="showBtn">Show controls</button>
 </div>
 
 <script>
@@ -901,7 +901,10 @@ canvas.addEventListener("click", function(){
     }
   }, { passive:true });
 });
-wake();
+/* Chad's default (Jan 2): start with controls hidden everywhere this page
+   loads — HA cards, shortcut, TV. Sticky-hide rules apply from the start:
+   tap the blob, press H or Esc, or use Show controls to bring them back. */
+hideControls(true);
 
 /* Keyboard / D-pad: arrows walk the controls, Enter picks (native),
    F fullscreen, H hide/show, 1–4 shapes, Esc brings the deck back. */
